@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Screen & Webcam Recorder</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;900&display=swap" rel="stylesheet" />
+    <style>
+      /* ─── RESET & BASE ─────────────────────────────────────────── */
+      *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+      /*
+       * PALETTE (majority → minority)
+       *   #BFC6C4  → bg       — page background, large fills
+       *   #E8E2D8  → surface  — cards, panels, inner surfaces
+       *   #6F8F72  → green    — primary actions, active/selected states
+       *   #F2A65A  → orange   — accent: recording bar, stop button, completion
+       *
+       * Text uses darkened/saturated tints of the palette itself —
+       * no external black or blue ink.
+       */
+      :root {
+        --bg:          #BFC6C4;   /* majority  — page */
+        --surface:     #E8E2D8;   /* second    — cards */
+        --green:       #6F8F72;   /* third     — primary CTA, active */
+        --orange:      #F2A65A;   /* minority  — accent, recording, stop */
+
+        --ink:         #2C3830;   /* dark tint of green — main text */
+        --ink-soft:    #6B7870;   /* muted tint of bg   — secondary text */
+        --border:      #A8B2AF;   /* darker tint of bg  — borders */
+        --green-dark:  #557A58;   /* hover state for green */
+        --orange-dark: #D9883A;   /* hover state for orange */
+        --green-tint:  #E4EDE5;   /* very light green — selected bg */
+
+        --radius:    18px;
+        --shadow:    0 4px 20px rgba(44, 56, 48, 0.10);
+        --shadow-lg: 0 10px 40px rgba(44, 56, 48, 0.18);
+      }
+
+      body {
+        font-family: 'Nunito', sans-serif;
+        background: var(--bg);
+        min-height: 100vh;
+        color: var(--ink);
+        padding: 24px 16px 48px;
+      }
+
+      /* ─── LAYOUT ───────────────────────────────────────────────── */
+      #app {
+        max-width: 960px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      /* ─── HEADER ───────────────────────────────────────────────── */
+      header {
+        text-align: center;
+        padding: 10px 0 4px;
+      }
+
+      header .logo {
+        font-size: 48px;
+        line-height: 1;
+        margin-bottom: 8px;
+        display: block;
+      }
+
+      header h1 {
+        font-size: 28px;
+        font-weight: 900;
+        letter-spacing: -0.5px;
+        color: var(--ink);
+      }
+
+      header p {
+        color: var(--ink-soft);
+        font-size: 15px;
+        margin-top: 4px;
+        font-weight: 600;
+      }
+
+      /* ─── STEPS STRIP ──────────────────────────────────────────── */
+      .steps-strip {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0;
+        background: var(--surface);
+        border-radius: var(--radius);
+        border: 1.5px solid var(--border);
+        padding: 16px 24px;
+        box-shadow: var(--shadow);
+        overflow: hidden;
+      }
+
+      .step {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        flex: 1;
+        opacity: 0.35;
+        transition: opacity 0.3s ease;
+        position: relative;
+      }
+
+      .step.active { opacity: 1; }
+
+      .step-num {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: var(--bg);
+        border: 2px solid var(--border);
+        font-weight: 900;
+        font-size: 15px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--ink-soft);
+        transition: all 0.3s ease;
+      }
+
+      .step.active .step-num {
+        background: var(--green);
+        border-color: var(--green);
+        color: white;
+      }
+
+      .step-label {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--ink-soft);
+        text-align: center;
+        line-height: 1.3;
+      }
+
+      .step.active .step-label { color: var(--ink); }
+
+      .step-arrow {
+        color: var(--border);
+        font-size: 20px;
+        font-weight: 900;
+        flex-shrink: 0;
+        margin: 0 4px;
+        padding-bottom: 14px;
+      }
+
+      /* ─── CARDS ────────────────────────────────────────────────── */
+      .card {
+        background: var(--surface);
+        border-radius: var(--radius);
+        border: 1.5px solid var(--border);
+        padding: 24px;
+        box-shadow: var(--shadow);
+      }
+
+      .card-title {
+        font-size: 13px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        color: var(--ink-soft);
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      /* ─── WEBCAM TOGGLE ────────────────────────────────────────── */
+      .webcam-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+
+      .webcam-info {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .webcam-icon {
+        font-size: 32px;
+        width: 56px;
+        height: 56px;
+        background: var(--bg);
+        border-radius: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .webcam-text strong {
+        display: block;
+        font-size: 16px;
+        font-weight: 800;
+        color: var(--ink);
+      }
+
+      .webcam-text span {
+        font-size: 13px;
+        color: var(--ink-soft);
+        font-weight: 600;
+      }
+
+      /* Toggle switch */
+      .switch {
+        position: relative;
+        width: 60px;
+        height: 32px;
+        flex-shrink: 0;
+      }
+
+      .switch input { display: none; }
+
+      .switch-track {
+        position: absolute;
+        inset: 0;
+        border-radius: 999px;
+        background: var(--border);
+        cursor: pointer;
+        transition: background 0.3s ease;
+      }
+
+      .switch-track::after {
+        content: '';
+        position: absolute;
+        top: 4px;
+        left: 4px;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: var(--surface);
+        box-shadow: 0 2px 6px rgba(44, 56, 48, 0.2);
+        transition: transform 0.3s ease;
+      }
+
+      .switch input:checked + .switch-track { background: var(--green); }
+      .switch input:checked + .switch-track::after { transform: translateX(28px); }
+
+      /* ─── SOURCES ──────────────────────────────────────────────── */
+      .sources-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 16px;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      #sources-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 14px;
+      }
+
+      .source-card {
+        border: 2px solid var(--border);
+        border-radius: 14px;
+        padding: 12px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        background: var(--bg);
+        user-select: none;
+        position: relative;
+      }
+
+      .source-card:hover {
+        border-color: var(--green);
+        transform: translateY(-3px);
+        box-shadow: 0 6px 20px rgba(111, 143, 114, 0.2);
+      }
+
+      .source-card.selected {
+        border-color: var(--green);
+        background: var(--green-tint);
+        box-shadow: 0 4px 16px rgba(111, 143, 114, 0.25);
+      }
+
+      .source-card.selected::after {
+        content: '✓';
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        background: var(--green);
+        color: white;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        font-weight: 900;
+      }
+
+      .source-thumb {
+        width: 100%;
+        height: 130px;
+        object-fit: cover;
+        border-radius: 8px;
+        margin-bottom: 10px;
+        background: var(--border);
+        display: block;
+      }
+
+      .source-name {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .source-type {
+        font-size: 11px;
+        color: var(--ink-soft);
+        font-weight: 600;
+        margin-top: 2px;
+      }
+
+      .placeholder-text {
+        text-align: center;
+        padding: 40px 20px;
+        color: var(--ink-soft);
+        font-size: 15px;
+        font-weight: 600;
+        grid-column: 1 / -1;
+      }
+
+      /* ─── ACTION BUTTONS ───────────────────────────────────────── */
+      .actions {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .btn {
+        padding: 14px 28px;
+        border: none;
+        border-radius: 12px;
+        font-family: 'Nunito', sans-serif;
+        font-size: 15px;
+        font-weight: 800;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        transition: all 0.2s ease;
+        flex: 1;
+        justify-content: center;
+        min-width: 140px;
+      }
+
+      .btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+        transform: none !important;
+        box-shadow: none !important;
+      }
+
+      /* Start — green (primary action) */
+      .btn-start {
+        background: var(--green);
+        color: white;
+        font-size: 16px;
+        padding: 16px 32px;
+      }
+
+      .btn-start:hover:not(:disabled) {
+        background: var(--green-dark);
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(111, 143, 114, 0.35);
+      }
+
+      /* Stop — orange (accent, danger-adjacent) */
+      .btn-stop {
+        background: var(--orange);
+        color: var(--ink);
+      }
+
+      .btn-stop:hover:not(:disabled) {
+        background: var(--orange-dark);
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(242, 166, 90, 0.35);
+      }
+
+      /* Refresh — quiet, bg-toned */
+      .btn-refresh {
+        background: var(--bg);
+        color: var(--ink);
+        border: 1.5px solid var(--border);
+        flex: 0 0 auto;
+        min-width: auto;
+      }
+
+      .btn-refresh:hover:not(:disabled) {
+        background: var(--border);
+      }
+
+      /* Open folder — green (positive completion) */
+      .btn-open {
+        background: var(--green);
+        color: white;
+        font-size: 16px;
+        padding: 16px 32px;
+        width: 100%;
+        margin-top: 4px;
+      }
+
+      .btn-open:hover:not(:disabled) {
+        background: var(--green-dark);
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(111, 143, 114, 0.35);
+      }
+
+      /* ─── RECORDING LIVE BAR ───────────────────────────────────── */
+      #recording-bar {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        background: var(--orange);
+        color: var(--ink);
+        border-radius: var(--radius);
+        padding: 14px 24px;
+        gap: 16px;
+        flex-wrap: wrap;
+        animation: popIn 0.3s ease;
+        border: 1.5px solid var(--orange-dark);
+      }
+
+      #recording-bar.visible { display: flex; }
+
+      @keyframes popIn {
+        from { opacity: 0; transform: scale(0.96); }
+        to   { opacity: 1; transform: scale(1); }
+      }
+
+      .rec-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 15px;
+        color: var(--ink);
+      }
+
+      .rec-dot {
+        width: 12px;
+        height: 12px;
+        background: var(--ink);
+        border-radius: 50%;
+        animation: blink 1s step-start infinite;
+        flex-shrink: 0;
+      }
+
+      @keyframes blink {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0; }
+      }
+
+      #timer {
+        font-size: 22px;
+        font-weight: 900;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 1px;
+        color: var(--ink);
+      }
+
+      /* ─── WEBCAM FLOAT ─────────────────────────────────────────── */
+      #webcam-preview {
+        position: fixed;
+        bottom: 24px;
+        right: 24px;
+        width: 240px;
+        height: 135px;
+        border-radius: 14px;
+        border: 3px solid var(--surface);
+        box-shadow: var(--shadow-lg);
+        z-index: 1000;
+        object-fit: cover;
+        display: none;
+      }
+
+      /* ─── COMPLETION CARD ──────────────────────────────────────── */
+      #completion-section { display: none; }
+      #completion-section.visible { display: block; }
+
+      .completion-card {
+        background: var(--green);
+        color: white;
+        border-radius: var(--radius);
+        padding: 32px 24px;
+        text-align: center;
+        animation: popIn 0.4s ease;
+      }
+
+      .completion-icon {
+        font-size: 56px;
+        display: block;
+        margin-bottom: 12px;
+      }
+
+      .completion-card h3 {
+        font-size: 24px;
+        font-weight: 900;
+        margin-bottom: 6px;
+        color: white;
+      }
+
+      .completion-card p {
+        color: rgba(255,255,255,0.75);
+        font-size: 13px;
+        margin-bottom: 20px;
+        font-weight: 600;
+      }
+
+      .completion-card code {
+        background: rgba(255,255,255,0.15);
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-family: 'Courier New', monospace;
+        font-size: 12px;
+        color: var(--surface);
+      }
+
+      /* ─── RESPONSIVE ───────────────────────────────────────────── */
+      @media (max-width: 600px) {
+        .steps-strip { padding: 12px 10px; gap: 0; }
+        .step-label  { font-size: 10px; }
+        .step-arrow  { font-size: 14px; }
+        #webcam-preview { width: 160px; height: 90px; }
+        .btn { font-size: 14px; padding: 13px 18px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+
+      <!-- HEADER -->
+      <header>
+        <span class="logo">🎬</span>
+        <h1>Screen Recorder</h1>
+        <p>Pick a screen → start recording → done!</p>
+      </header>
+
+      <!-- STEP PROGRESS -->
+      <div class="steps-strip">
+        <div class="step active" id="step-1">
+          <div class="step-num">1</div>
+          <div class="step-label">Pick<br>Screen</div>
+        </div>
+        <span class="step-arrow">›</span>
+        <div class="step" id="step-2">
+          <div class="step-num">2</div>
+          <div class="step-label">Set Up<br>Webcam</div>
+        </div>
+        <span class="step-arrow">›</span>
+        <div class="step" id="step-3">
+          <div class="step-num">3</div>
+          <div class="step-label">Hit<br>Record</div>
+        </div>
+        <span class="step-arrow">›</span>
+        <div class="step" id="step-4">
+          <div class="step-num">4</div>
+          <div class="step-label">Stop &<br>Save</div>
+        </div>
+      </div>
+
+      <!-- LIVE RECORDING BAR -->
+      <div id="recording-bar">
+        <div class="rec-left">
+          <span class="rec-dot"></span>
+          <span>Recording in progress</span>
+        </div>
+        <span id="timer">00:00</span>
+      </div>
+
+      <!-- STEP 1: SOURCE SELECTION -->
+      <div class="card">
+        <div class="sources-header">
+          <div class="card-title">
+            🖥️ Step 1 — What do you want to record?
+          </div>
+          <button id="refresh-btn" class="btn btn-refresh">🔄 Refresh</button>
+        </div>
+        <div id="sources-grid">
+          <div class="placeholder-text">⏳ Loading your screens and windows…</div>
+        </div>
+      </div>
+
+      <!-- STEP 2: WEBCAM TOGGLE -->
+      <div class="card">
+        <div class="card-title">📷 Step 2 — Do you also want your face on video?</div>
+        <div class="webcam-row">
+          <div class="webcam-info">
+            <div class="webcam-icon">🤳</div>
+            <div class="webcam-text">
+              <strong>Webcam Recording</strong>
+              <span>Records your face in a small box (optional)</span>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="webcam-toggle" />
+            <span class="switch-track"></span>
+          </label>
+        </div>
+      </div>
+
+      <!-- STEP 3 & 4: RECORD CONTROLS -->
+      <div class="card">
+        <div class="card-title">⏺ Step 3 — Ready? Let's go!</div>
+        <div class="actions">
+          <button id="start-btn" class="btn btn-start" disabled>
+            ⏺&nbsp; Start Recording
+          </button>
+          <button id="stop-btn" class="btn btn-stop" disabled>
+            ⏹&nbsp; Stop &amp; Save
+          </button>
+        </div>
+      </div>
+
+      <!-- WEBCAM FLOATING PREVIEW -->
+      <video id="webcam-preview" autoplay muted playsinline></video>
+
+      <!-- COMPLETION CARD -->
+      <section id="completion-section">
+        <div class="completion-card">
+          <span class="completion-icon">🎉</span>
+          <h3>Recording Saved!</h3>
+          <p>Session ID: <code id="session-id">—</code></p>
+          <button id="open-folder-btn" class="btn btn-open">
+            📁&nbsp; Open My Recordings Folder
+          </button>
+        </div>
+      </section>
+
+    </div>
+
+    <script type="module" src="/src/renderer.ts"></script>
+  </body>
+</html>
